@@ -1,0 +1,14 @@
+# Segredos
+.env
+.env.*
+
+# Documentação que fica só no computador
+docs/
+
+# Python
+.venv/
+__pycache__/
+.pytest_cache/
+
+# Regras de trabalho que ficam só no computador
+CLAUDE.md

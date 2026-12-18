@@ -1,0 +1,12 @@
+/* Tokens do visual "Quadro de letras" (ver DESIGN.md) */
+@theme {
+  --color-azulejo: #3d6b5e;
+  --color-azulejo-escuro: #2f5449;
+  --color-azulejo-branco: #f6f7f4;
+  --color-rejunte: #dde3df;
+  --color-feltro: #2a2a28;
+  --color-letra: #f4f4f0;
+  --color-carvalho: #a7865a;
+  --color-grafite-suave: #5b5f5c;
+  --color-erro: #b3261e;
+}

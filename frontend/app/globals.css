@@ -1,0 +1,29 @@
+@import "tailwindcss";
+@import "./design-tokens.css";
+
+@theme inline {
+  --font-sans: var(--fonte-texto), system-ui, sans-serif;
+}
+
+/* Parede de azulejo: as linhas de rejunte são dois degradês de 1px repetidos a cada 56px */
+@utility parede-azulejo {
+  background-color: var(--color-azulejo);
+  background-image:
+    linear-gradient(to bottom, rgb(255 255 255 / 0.07) 1px, transparent 1px),
+    linear-gradient(to right, rgb(255 255 255 / 0.07) 1px, transparent 1px);
+  background-size: 56px 56px;
+}
+
+@utility parede-azulejo-branco {
+  background-color: var(--color-azulejo-branco);
+  background-image:
+    linear-gradient(to bottom, var(--color-rejunte) 1px, transparent 1px),
+    linear-gradient(to right, var(--color-rejunte) 1px, transparent 1px);
+  background-size: 56px 56px;
+}
+
+/* Feltro do quadro: ranhuras horizontais, como nos quadros de letras de loja */
+@utility feltro {
+  background-color: var(--color-feltro);
+  background-image: repeating-linear-gradient(to bottom, transparent 0 7px, rgb(0 0 0 / 0.22) 7px 8px);
+}
