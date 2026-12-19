@@ -14,7 +14,7 @@ load_dotenv()
 DATABASE_URL = os.getenv("DIRECT_URL")
 
 if not DATABASE_URL:
-    raise ValueError("A variável de ambiente DATABASE_URL não está definida.")
+    raise ValueError("A variável de ambiente DIRECT_URL não está definida.")
 
 database = create_async_engine(DATABASE_URL) # Cria a conexão com o banco de dados
 
@@ -67,8 +67,6 @@ class Agendamento(Base):
                                             values_callable=lambda classe_enum: [atributo.value for atributo in classe_enum]), 
                                             nullable=False)
     criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
-
-    servico: Mapped["Servico"] = relationship()
 
     def __init__(self, nome_cliente: str, telefone_cliente: str, servico_id: int, horario_agendamento: datetime, codigo_cancelamento: int, status: StatusAgendamento = StatusAgendamento.AGENDADO):
         self.nome_cliente = nome_cliente

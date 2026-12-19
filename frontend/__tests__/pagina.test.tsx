@@ -106,15 +106,6 @@ test("não envia mensagem só com espaços", async () => {
   expect(fetchFalso).toHaveBeenCalledTimes(1);
 });
 
-test("avisa que o atendimento não está disponível enquanto a rota do agente não existe", async () => {
-  await abrirPaginaComServicos();
-  fetchFalso.mockResolvedValueOnce(respostaJson({ detail: "Not Found" }, 404));
-
-  await escrever("Quero um corte");
-
-  expect((await screen.findByRole("alert")).textContent).toBe("O atendimento ainda não está disponível.");
-});
-
 test.each([
   ["a API não responde", () => Promise.reject(new TypeError("Failed to fetch"))],
   ["a API quebra", () => Promise.resolve(new Response("Internal Server Error", { status: 500 }))],

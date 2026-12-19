@@ -35,8 +35,6 @@ class ServicoSchema(BaseModel):
     duracao_minutos: int
 
 class AgendamentoSchema(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-    
     nome_cliente: str = Field(max_length = 100)
     telefone_cliente: Annotated[TelefoneSoNumeros, AfterValidator(exigir_ddd)]
     servico_id: ServicoId
@@ -44,16 +42,12 @@ class AgendamentoSchema(BaseModel):
 
 
 class CancelamentoSchema(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
     telefone_cliente: TelefoneSoNumeros
     horario_agendamento: datetime
     codigo_cancelamento: int = Field(ge=MENOR_CODIGO, le=MAIOR_CODIGO)
 
 
 class ConsultarAgendamentoSchema(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
     telefone_cliente: TelefoneSoNumeros
     codigo_cancelamento: int = Field(ge=MENOR_CODIGO, le=MAIOR_CODIGO)
 

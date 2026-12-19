@@ -27,8 +27,6 @@ export async function enviarMensagem(mensagem: string, conversaId: string | null
       body: JSON.stringify({ conversa_id: conversaId, mensagem }),
     });
 
-    // Enquanto a rota do agente não existir no FastAPI, ele responde 404
-    if (resposta.status === 404) return { falhou: true, aviso: ATENDIMENTO_INDISPONIVEL };
     if (!resposta.ok) throw new Error(`Falha no agente: ${resposta.status}`);
 
     const dados: { conversa_id: string; resposta: string } = await resposta.json();
