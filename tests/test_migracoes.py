@@ -8,6 +8,7 @@ from alembic.autogenerate import compare_metadata
 from alembic.config import Config
 from alembic.migration import MigrationContext
 from sqlalchemy import create_engine, text
+from sqlalchemy.exc import IntegrityError
 
 from modelos import Base
 
@@ -76,6 +77,21 @@ def test_conversa_nova_comeca_sem_horario_de_termino(banco_migracoes):
         terminou_em = conexao.scalar(text("SELECT terminou_em FROM conversacoes"))
 
     assert terminou_em is None
+
+
+def test_duas_conversas_nao_podem_ter_a_mesma_interacao(banco_migracoes):
+    configuracao, conexao_banco = banco_migracoes
+    command.upgrade(configuracao, "f19d3b7a52c6")
+    with conexao_banco.begin() as conexao:
+        conexao.execute(text("INSERT INTO conversacoes (id) VALUES (1), (2)"))
+
+    # As conversas que já existiam ficam sem interação, e isso não conta como repetição
+    command.upgrade(configuracao, "head")
+
+    with conexao_banco.begin() as conexao:
+        conexao.execute(text("UPDATE conversacoes SET ultima_interacao_id = 'r1' WHERE id = 1"))
+    with pytest.raises(IntegrityError), conexao_banco.begin() as conexao:
+        conexao.execute(text("UPDATE conversacoes SET ultima_interacao_id = 'r1' WHERE id = 2"))
 
 
 def test_agendamentos_existentes_recebem_codigo_de_cancelamento(banco_migracoes):

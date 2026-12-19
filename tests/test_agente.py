@@ -1,11 +1,15 @@
-from types import SimpleNamespace
-
 import httpx2
 import pytest
 from auxiliares import DEZ_DA_MANHA, agendar
+from google.genai._gaos.types.interactions.interaction import Interaction
 from google.genai._interactions_errors import APITimeoutError
+from sqlalchemy import select
 
 from agente import conversa
+from modelos import Conversacao, Mensagem
+
+
+USO = {"total_input_tokens": 1200, "total_output_tokens": 40}
 
 
 class GeminiSimulado:
@@ -25,22 +29,26 @@ class GeminiSimulado:
 
 
 def responder_texto(id_resposta, texto):
-    return SimpleNamespace(id=id_resposta, output_text=texto, steps=[SimpleNamespace(type="model_output")])
+    passo = {"type": "model_output", "content": [{"type": "text", "text": texto}]}
+    return Interaction.model_validate({"id": id_resposta, "status": "completed", "output_text": texto, "steps": [passo], "usage": USO})
 
 
 def pedir_ferramenta(id_resposta, nome, **argumentos):
-    passo = SimpleNamespace(type="function_call", id=f"chamada-{id_resposta}", name=nome, arguments=argumentos)
-    return SimpleNamespace(id=id_resposta, output_text="", steps=[passo])
+    passo = {"type": "function_call", "id": f"chamada-{id_resposta}", "name": nome, "arguments": argumentos}
+    return Interaction.model_validate({"id": id_resposta, "status": "requires_action", "steps": [passo], "usage": USO})
 
 
 @pytest.fixture
-def simular_gemini(monkeypatch):
+def simular_gemini(sessao, monkeypatch, caplog):
     def simular(*respostas):
         gemini = GeminiSimulado(*respostas)
         monkeypatch.setattr("agente.gemini.cliente_gemini", gemini)
         return gemini
 
-    return simular
+    yield simular
+
+    # A falha ao gravar não chega ao cliente, então sem isto os testes passariam com a gravação quebrada
+    assert "Não foi possível gravar a conversa" not in [registro.getMessage() for registro in caplog.get_records("call")]
 
 
 def enviar(cliente, mensagem="Oi", conversa_id=None):
@@ -154,6 +162,57 @@ def test_nao_anuncia_sucesso_se_nada_foi_concluido(cliente, simular_gemini, monk
     simular_gemini(pedir_ferramenta("r1", "agendar_horario"), APITimeoutError(request=None))
 
     assert enviar(cliente).status_code == 503
+
+
+def buscar_gravacao(sessao):
+    """O último id de cada conversa e as mensagens gravadas, na ordem."""
+    mensagens = sessao.scalars(select(Mensagem).order_by(Mensagem.id)).all()
+    return sessao.scalars(select(Conversacao.ultima_interacao_id)).all(), mensagens
+
+
+def test_chat_grava_tudo_na_mesma_conversa(cliente, sessao, simular_gemini, monkeypatch):
+    monkeypatch.setitem(conversa.FERRAMENTAS, "exibir_servicos_disponiveis", lambda: "corte")
+    simular_gemini(
+        pedir_ferramenta("r1", "exibir_servicos_disponiveis"),
+        responder_texto("r2", "Temos corte."),
+        responder_texto("r3", "Para qual dia?"),
+    )
+
+    primeira = enviar(cliente, "Quais serviços?")
+    enviar(cliente, "Quero um corte", primeira.json()["conversa_id"])
+
+    ultimos_ids, mensagens = buscar_gravacao(sessao)
+    assert ultimos_ids == ["r3"]
+    assert [mensagem.funcao.value for mensagem in mensagens] == [
+        "usuario", "assistente", "ferramenta", "assistente", "usuario", "assistente",
+    ]
+    assert mensagens[0].conteudo == [{"type": "text", "text": "Quais serviços?"}]
+    assert mensagens[2].conteudo[0]["result"] == "corte"
+    assert mensagens[3].tokens_entrada == 1200
+    assert mensagens[3].tempo_resposta_ms >= 0
+
+
+def test_mensagem_sem_resposta_do_gemini_tambem_e_gravada(cliente, sessao, simular_gemini):
+    simular_gemini(responder_texto("r1", "Olá!"), APITimeoutError(request=None), responder_texto("r2", "Voltei!"))
+
+    enviar(cliente, "Oi")
+    assert enviar(cliente, "Tem horário?", "r1").status_code == 503
+    enviar(cliente, "E agora?", "r1")
+
+    ultimos_ids, mensagens = buscar_gravacao(sessao)
+    assert ultimos_ids == ["r2"]
+    assert [mensagem.funcao.value for mensagem in mensagens] == ["usuario", "assistente", "usuario", "usuario", "assistente"]
+
+
+def test_cliente_recebe_a_resposta_mesmo_se_a_gravacao_falhar(cliente, simular_gemini, monkeypatch, caplog):
+    simular_gemini(responder_texto("r1", "Olá!"))
+    monkeypatch.setattr("agente.registro.banco", "banco quebrado")
+
+    resposta = enviar(cliente)
+
+    assert resposta.json() == {"conversa_id": "r1", "resposta": "Olá!"}
+    assert "Não foi possível gravar a conversa" in caplog.text
+    caplog.clear()
 
 
 @pytest.mark.parametrize("mensagem", ["", "a" * 501], ids=["vazia", "longa_demais"])

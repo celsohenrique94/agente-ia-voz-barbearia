@@ -83,12 +83,15 @@ class Conversacao(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     comecou_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     terminou_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Id da última resposta do Gemini: é o que o chat envia, e por ele se encontra a conversa
+    ultima_interacao_id: Mapped[str | None] = mapped_column(String, unique=True)
 
     mensagens: Mapped[list["Mensagem"]] = relationship(back_populates="conversacao")
 
-    def __init__(self, comecou_em: datetime, terminou_em: datetime | None = None):
+    def __init__(self, comecou_em: datetime, terminou_em: datetime | None = None, ultima_interacao_id: str | None = None):
         self.comecou_em = comecou_em
         self.terminou_em = terminou_em
+        self.ultima_interacao_id = ultima_interacao_id
 
 class Mensagem(Base):
     __tablename__ = "mensagens"

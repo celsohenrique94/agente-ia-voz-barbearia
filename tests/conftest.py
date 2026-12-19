@@ -38,7 +38,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, delete
 from sqlalchemy.orm import Session
 
-from modelos import Agendamento, Base, Servico, TipoServico
+from modelos import Agendamento, Base, Conversacao, Mensagem, Servico, TipoServico
 from principal import aplicacao
 
 
@@ -83,6 +83,8 @@ def sessao(banco_teste):
         sessao_teste.rollback()
         sessao_teste.execute(delete(Agendamento))
         sessao_teste.execute(delete(Servico))
+        sessao_teste.execute(delete(Mensagem))
+        sessao_teste.execute(delete(Conversacao))
         sessao_teste.commit()
 
 
