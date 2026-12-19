@@ -16,6 +16,7 @@ from utilitarios import (
     INTERVALO_MINUTOS,
     analisar_intervalos,
     cabe_no_expediente,
+    fechado_no_dia,
     formatar_horario,
     juntar_em_faixas,
     padronizar_horario,
@@ -46,6 +47,9 @@ async def agendar_servico(agendamento: AgendamentoSchema, sessao_banco: AsyncSes
     horario_passado = horario_inicio_agendamento <= momento_atual
     if horario_passado:
         raise HTTPException(status_code=400, detail="Não é possível agendar um horário que já passou.")
+
+    if fechado_no_dia(horario_inicio_agendamento):
+        raise HTTPException(status_code=400, detail="A barbearia não abre aos sábados e domingos.")
 
     if horario_inicio_agendamento.minute % INTERVALO_MINUTOS != 0:
         raise HTTPException(status_code=400, detail=f"Os horários são de {INTERVALO_MINUTOS} em {INTERVALO_MINUTOS} minutos, como 14:00 ou 14:10.")
@@ -141,6 +145,9 @@ async def verificar_disponibilidade(dia: date,
     if servico is None:
         raise HTTPException(status_code=404, detail="Serviço não encontrado.")
 
+    if fechado_no_dia(dia):
+        raise HTTPException(status_code=400, detail="A barbearia não abre aos sábados e domingos.")
+    
     ocupados = await buscar_horarios_ocupados(sessao_banco, dia)
     horarios_livres = analisar_intervalos(dia, timedelta(minutes=servico.duracao_minutos), ocupados)
 

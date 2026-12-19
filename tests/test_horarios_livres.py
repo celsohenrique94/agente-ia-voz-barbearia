@@ -1,6 +1,7 @@
 from datetime import timedelta
 
-from auxiliares import DEZ_DA_MANHA, agendar
+import pytest
+from auxiliares import DEZ_DA_MANHA, DOMINGO, SABADO, agendar
 
 from modelos import Agendamento, StatusAgendamento
 from utilitarios import analisar_intervalos, juntar_em_faixas
@@ -47,7 +48,7 @@ def test_rota_desconta_o_horario_do_cliente_marcado(cliente, servico_corte):
 
 
 def test_rota_ignora_cancelados_e_outros_dias(cliente, sessao, servico_corte):
-    agendar(cliente, servico_corte, DEZ_DA_MANHA + timedelta(days=1))
+    agendar(cliente, servico_corte, DEZ_DA_MANHA + timedelta(days=7))
     sessao.add(Agendamento(
         nome_cliente="Cliente Teste",
         telefone_cliente="11999999999",
@@ -62,7 +63,15 @@ def test_rota_ignora_cancelados_e_outros_dias(cliente, sessao, servico_corte):
 
 
 def test_dia_que_ja_passou_nao_tem_faixas(cliente, servico_corte):
-    assert verificar(cliente, servico_corte, DEZ_DA_MANHA - timedelta(days=5)).json() == {"faixas": []}
+    assert verificar(cliente, servico_corte, DEZ_DA_MANHA - timedelta(days=7)).json() == {"faixas": []}
+
+
+@pytest.mark.parametrize("dia_fechado", [SABADO, DOMINGO], ids=["sabado", "domingo"])
+def test_fim_de_semana_avisa_que_esta_fechado(cliente, servico_corte, dia_fechado):
+    resposta = verificar(cliente, servico_corte, dia_fechado)
+
+    assert resposta.status_code == 400
+    assert resposta.json() == {"detail": "A barbearia não abre aos sábados e domingos."}
 
 
 def test_servico_inexistente_recebe_404(cliente, sessao):

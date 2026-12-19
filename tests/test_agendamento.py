@@ -2,7 +2,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 
 import pytest
-from auxiliares import DEZ_DA_MANHA, FUSO_BRASILIA, agendar, buscar_agendamentos
+from auxiliares import DEZ_DA_MANHA, DOMINGO, FUSO_BRASILIA, SABADO, agendar, buscar_agendamentos
 
 from modelos import Agendamento, StatusAgendamento
 
@@ -121,6 +121,15 @@ def test_recusa_horario_quebrado(cliente, sessao, servico_corte, minuto):
 
     assert resposta.status_code == 400
     assert "de 10 em 10 minutos" in resposta.json()["detail"]
+    assert buscar_agendamentos(sessao) == []
+
+
+@pytest.mark.parametrize("dia_fechado", [SABADO, DOMINGO], ids=["sabado", "domingo"])
+def test_recusa_agendamento_no_fim_de_semana(cliente, sessao, servico_corte, dia_fechado):
+    resposta = agendar(cliente, servico_corte, dia_fechado)
+
+    assert resposta.status_code == 400
+    assert resposta.json() == {"detail": "A barbearia não abre aos sábados e domingos."}
     assert buscar_agendamentos(sessao) == []
 
 
