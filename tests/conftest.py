@@ -31,6 +31,9 @@ PORTA_BANCO_TESTE = reservar_porta_livre()
 # e o load_dotenv não sobrescreve uma variável que já existe. Assim o banco real nunca é usado.
 os.environ["DIRECT_URL"] = f"postgresql+psycopg://teste@127.0.0.1:{PORTA_BANCO_TESTE}/postgres"
 
+# Pelo mesmo motivo: com uma chave falsa, nenhum teste consegue gastar o limite do Gemini.
+os.environ["GEMINI_API_KEY"] = "chave-de-teste"
+
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, delete
 from sqlalchemy.orm import Session

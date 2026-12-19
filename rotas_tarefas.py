@@ -5,17 +5,15 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from consultas import existe_conflito_de_horario, sortear_codigo_cancelamento
+from consultas import encontrar_agendamento_do_cliente, existe_conflito_de_horario, sortear_codigo_cancelamento
 from dependencias import pegar_sessao
-from esquemas import AgendamentoSchema, CancelamentoSchema, ServicoSchema
+from esquemas import AgendamentoSchema, CancelamentoSchema, ConsultarAgendamentoSchema, ServicoSchema
 from modelos import Agendamento, Servico, StatusAgendamento
 from utilitarios import (
     FUSO_BRASILIA,
     HORA_ABERTURA,
     HORA_FECHAMENTO,
     INTERVALO_MINUTOS,
-    LIMITE_ERROS_CANCELAMENTO,
-    TEMPO_BLOQUEIO_CANCELAMENTO,
     cabe_no_expediente,
     formatar_horario,
     padronizar_horario,
@@ -102,48 +100,30 @@ async def cancelar_agendamento(cancelamento: CancelamentoSchema, sessao_banco: A
 
     horario_agendado = padronizar_horario(cancelamento.horario_agendamento)
 
-    momento_atual = datetime.now(FUSO_BRASILIA)
-
-    horario_passado = horario_agendado <= momento_atual
+    horario_passado = horario_agendado <= datetime.now(FUSO_BRASILIA)
 
     if horario_passado:
         raise HTTPException(status_code=400, detail="Não é possível cancelar um agendamento que já passou.")
 
-    # Agendamentos antigos podem ter parênteses e traços no telefone; o pedido já chega só com números
-    telefone_salvo_so_numeros = func.regexp_replace(Agendamento.telefone_cliente, "[^0-9]", "", "g")
-
-    # O with_for_update faz pedidos simultâneos esperarem a vez; sem ele, vários palpites juntos furariam o limite
-    consulta_agendamentos = (
-        select(Agendamento)
-        .where(telefone_salvo_so_numeros == cancelamento.telefone_cliente)
-        .where(Agendamento.horario_agendamento > momento_atual)
-        .where(Agendamento.status == StatusAgendamento.AGENDADO)
-        .order_by(Agendamento.id)
-        .with_for_update()
-    )
-    agendamentos_do_telefone = (await sessao_banco.scalars(consulta_agendamentos)).all()
-
-    inicio_do_bloqueio = momento_atual - TEMPO_BLOQUEIO_CANCELAMENTO
-
-    telefone_bloqueado = any(
-        agendamento.erros_cancelamento >= LIMITE_ERROS_CANCELAMENTO and agendamento.ultimo_erro_cancelamento > inicio_do_bloqueio
-        for agendamento in agendamentos_do_telefone
+    agendamento = await encontrar_agendamento_do_cliente(
+        sessao_banco, cancelamento.telefone_cliente, cancelamento.codigo_cancelamento, horario_agendado
     )
 
-    if telefone_bloqueado:
-        raise HTTPException(status_code=429, detail="Muitas tentativas de cancelamento. Tente de novo em 1 hora ou fale com a barbearia.")
-
-    for agendamento in agendamentos_do_telefone:
-        if agendamento.horario_agendamento == horario_agendado and agendamento.codigo_cancelamento == cancelamento.codigo_cancelamento:
-            agendamento.status = StatusAgendamento.CANCELADO
-            await sessao_banco.commit()
-            return {"Mensagem": "Agendamento cancelado com sucesso."}
-
-    for agendamento in agendamentos_do_telefone:
-        possui_erro_recente = agendamento.ultimo_erro_cancelamento is not None and agendamento.ultimo_erro_cancelamento > inicio_do_bloqueio
-        agendamento.erros_cancelamento = agendamento.erros_cancelamento + 1 if possui_erro_recente else 1
-        agendamento.ultimo_erro_cancelamento = momento_atual
-
+    agendamento.status = StatusAgendamento.CANCELADO
     await sessao_banco.commit()
 
-    raise HTTPException(status_code=404, detail="Agendamento não encontrado. Verifique as informações e tente novamente.")
+    return {"Mensagem": "Agendamento cancelado com sucesso."}
+
+
+@roteador_tarefas.post("/consultar-agendamento")
+async def consultar_agendamento(consulta: ConsultarAgendamentoSchema,
+                                sessao_banco: AsyncSession = Depends(pegar_sessao)) -> dict[str, str]:
+
+    agendamento = await encontrar_agendamento_do_cliente(sessao_banco, consulta.telefone_cliente, consulta.codigo_cancelamento)
+
+    servico = await sessao_banco.get(Servico, agendamento.servico_id)
+
+    return {
+        "servico": servico.tipo_servico.value,
+        "horario": formatar_horario(padronizar_horario(agendamento.horario_agendamento))
+    }

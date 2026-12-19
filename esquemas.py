@@ -47,3 +47,14 @@ class CancelamentoSchema(BaseModel):
     horario_agendamento: datetime
     codigo_cancelamento: int = Field(ge=MENOR_CODIGO, le=MAIOR_CODIGO)
 
+
+class ConsultarAgendamentoSchema(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    telefone_cliente: TelefoneSoNumeros
+    codigo_cancelamento: int = Field(ge=MENOR_CODIGO, le=MAIOR_CODIGO)
+
+
+class MensagemAgenteSchema(BaseModel):
+    conversa_id: str | None = None
+    mensagem: str = Field(min_length=1, max_length=500)

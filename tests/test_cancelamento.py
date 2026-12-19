@@ -118,7 +118,7 @@ def test_cinco_erros_bloqueiam_o_cancelamento_mesmo_com_o_codigo_certo(cliente, 
     resposta = cancelar(cliente)
 
     assert resposta.status_code == 429
-    assert resposta.json()["detail"] == "Muitas tentativas de cancelamento. Tente de novo em 1 hora ou fale com a barbearia."
+    assert resposta.json()["detail"] == "Muitas tentativas. Tente de novo em 1 hora ou fale com a barbearia."
     assert buscar_agendamentos(sessao)[0].status == StatusAgendamento.AGENDADO
 
 
