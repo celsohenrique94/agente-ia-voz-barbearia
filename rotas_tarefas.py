@@ -1,21 +1,23 @@
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from consultas import encontrar_agendamento_do_cliente, existe_conflito_de_horario, sortear_codigo_cancelamento
+from consultas import buscar_horarios_ocupados, encontrar_agendamento_do_cliente, existe_conflito_de_horario, sortear_codigo_cancelamento
 from dependencias import pegar_sessao
-from esquemas import AgendamentoSchema, CancelamentoSchema, ConsultarAgendamentoSchema, ServicoSchema
+from esquemas import AgendamentoSchema, CancelamentoSchema, ConsultarAgendamentoSchema, ServicoId, ServicoSchema
 from modelos import Agendamento, Servico, StatusAgendamento
 from utilitarios import (
     FUSO_BRASILIA,
     HORA_ABERTURA,
     HORA_FECHAMENTO,
     INTERVALO_MINUTOS,
+    analisar_intervalos,
     cabe_no_expediente,
     formatar_horario,
+    juntar_em_faixas,
     padronizar_horario,
 )
 
@@ -127,3 +129,26 @@ async def consultar_agendamento(consulta: ConsultarAgendamentoSchema,
         "servico": servico.tipo_servico.value,
         "horario": formatar_horario(padronizar_horario(agendamento.horario_agendamento))
     }
+
+
+@roteador_tarefas.get("/verificar-disponibilidade")
+async def verificar_disponibilidade(dia: date,
+                                    servico_id: ServicoId,
+                                    sessao_banco: AsyncSession = Depends(pegar_sessao)):
+
+    servico = await sessao_banco.get(Servico, servico_id)
+
+    if servico is None:
+        raise HTTPException(status_code=404, detail="Serviço não encontrado.")
+
+    ocupados = await buscar_horarios_ocupados(sessao_banco, dia)
+    horarios_livres = analisar_intervalos(dia, timedelta(minutes=servico.duracao_minutos), ocupados)
+
+    faixas = juntar_em_faixas(horarios_livres)
+
+    textos = []
+
+    for inicio, fim in faixas:
+        textos.append(f"{inicio.strftime('%H:%M')} até {fim.strftime('%H:%M')}")
+
+    return {"faixas": textos}

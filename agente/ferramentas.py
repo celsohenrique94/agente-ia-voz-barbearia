@@ -3,6 +3,7 @@ from agente.funcoes import (
     cancelar_agendamento,
     consultar_agendamento,
     exibir_servicos_disponiveis,
+    verificar_disponibilidade,
 )
 
 CONSULTAR_SERVICOS_DISPONIVEIS = {
@@ -56,11 +57,26 @@ CONSULTAR_AGENDAMENTO = {
     },
 }
 
+VERIFICAR_DISPONIBILIDADE = {
+    "type": "function",
+    "name": "verificar_disponibilidade",
+    "description": "Mostra os horários livres de um dia para um serviço, em faixas. Cada faixa vai do primeiro ao último horário em que o serviço pode começar, de 10 em 10 minutos, já contando a duração. Lista vazia significa que não há horário livre nesse dia. Use quando o cliente perguntar quais horários estão livres ou quiser saber se um horário está disponível.",
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "dia": {"type": "string", "description": "Dia no formato AAAA-MM-DD. Exemplo: 2027-01-15"},
+            "servico_id": {"type": "integer", "description": "ID do serviço, obtido em exibir_servicos_disponiveis"}
+        },
+        "required": ["dia", "servico_id"]
+    }
+}
+
 # Ferramenta nova entra nas duas listas: a primeira o Gemini lê, a segunda o Python executa
-DESCRICOES = [CONSULTAR_SERVICOS_DISPONIVEIS, AGENDAR_HORARIO, CANCELAR_AGENDAMENTO, CONSULTAR_AGENDAMENTO]
+DESCRICOES = [CONSULTAR_SERVICOS_DISPONIVEIS, AGENDAR_HORARIO, CANCELAR_AGENDAMENTO, CONSULTAR_AGENDAMENTO, VERIFICAR_DISPONIBILIDADE]
 FERRAMENTAS = {
     "exibir_servicos_disponiveis": exibir_servicos_disponiveis,
     "agendar_horario": agendar_horario,
     "cancelar_agendamento": cancelar_agendamento,
     "consultar_agendamento": consultar_agendamento,
+    "verificar_disponibilidade": verificar_disponibilidade,
 }

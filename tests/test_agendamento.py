@@ -128,6 +128,11 @@ def test_recusa_servico_inexistente(cliente, sessao):
     assert agendar(cliente, servico_id=999).status_code == 404
 
 
+def test_recusa_servico_id_que_nao_cabe_no_banco(cliente, sessao):
+    assert agendar(cliente, servico_id=32_767).status_code == 404
+    assert agendar(cliente, servico_id=32_768).status_code == 422
+
+
 @pytest.mark.parametrize(
     "campo_invalido",
     [

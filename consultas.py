@@ -1,5 +1,5 @@
 import secrets
-from datetime import datetime
+from datetime import date, datetime, timedelta
 
 from fastapi import HTTPException
 from sqlalchemy import exists, func, select
@@ -95,3 +95,24 @@ async def encontrar_agendamento_do_cliente(
     await sessao_banco.commit()
 
     raise HTTPException(status_code=404, detail="Agendamento não encontrado. Verifique as informações e tente novamente.")
+
+
+async def buscar_horarios_ocupados(sessao_banco: AsyncSession, dia: date) -> list[tuple[datetime, datetime]]:
+    inicio_do_dia = datetime(dia.year, dia.month, dia.day, tzinfo=FUSO_BRASILIA)
+    fim_do_dia = inicio_do_dia + timedelta(days=1)
+
+    agendamentos_do_dia = await sessao_banco.execute(
+        select(Agendamento.horario_agendamento, Servico.duracao_minutos)
+        .join(Servico, Agendamento.servico_id == Servico.id)
+        .where(Agendamento.status == StatusAgendamento.AGENDADO)
+        .where(Agendamento.horario_agendamento >= inicio_do_dia)
+        .where(Agendamento.horario_agendamento < fim_do_dia)
+    )
+
+    ocupados = []
+
+    for inicio, duracao in agendamentos_do_dia:
+        fim = inicio + timedelta(minutes=duracao)
+        ocupados.append((inicio, fim))
+
+    return ocupados

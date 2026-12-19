@@ -47,3 +47,16 @@ def consultar_agendamento(telefone_cliente: str,
     print("Consultando agendamento ...")
     resposta_api = httpx2.post(f"{ENDERECO_API}/tarefas/consultar-agendamento", json=dados)
     return resposta_api.text
+
+
+def verificar_disponibilidade(dia: str,
+                              servico_id: int) -> str:
+
+    dados = {
+        "dia": dia,
+        "servico_id": servico_id
+    }
+
+    print("Realizando consulta...")
+    resposta_api = httpx2.get(f"{ENDERECO_API}/tarefas/verificar-disponibilidade", params=dados)
+    return resposta_api.text

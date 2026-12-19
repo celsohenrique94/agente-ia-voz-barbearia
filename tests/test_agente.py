@@ -72,6 +72,18 @@ def test_executa_ferramentas_em_sequencia_ate_a_resposta_final(cliente, simular_
     assert [pedido["input"][0]["result"] for pedido in gemini.pedidos[1:]] == ["corte", "código 459239"]
 
 
+def test_agente_recebe_os_horarios_livres_da_api(cliente, servico_corte, simular_gemini, monkeypatch):
+    monkeypatch.setattr("agente.funcoes.httpx2.get", cliente.get)
+    agendar(cliente, servico_corte, DEZ_DA_MANHA)
+    gemini = simular_gemini(
+        pedir_ferramenta("r1", "verificar_disponibilidade", dia=f"{DEZ_DA_MANHA:%Y-%m-%d}", servico_id=servico_corte),
+        responder_texto("r2", "Tenho das 9:00 às 9:30 e a partir das 10:30."),
+    )
+
+    assert enviar(cliente).status_code == 200
+    assert gemini.pedidos[1]["input"][0]["result"] == '{"faixas":["09:00 até 09:30","10:30 até 19:30"]}'
+
+
 @pytest.mark.parametrize("falha", [httpx2.ConnectError("desligada"), httpx2.ReadTimeout("demorou")], ids=["desligada", "demorou"])
 def test_agente_fica_sabendo_quando_a_api_nao_responde(cliente, simular_gemini, monkeypatch, falha):
     def chamar_api_sem_resposta():

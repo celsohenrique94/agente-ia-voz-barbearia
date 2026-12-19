@@ -22,6 +22,9 @@ def exigir_ddd(telefone: str) -> str:
 
 TelefoneSoNumeros = Annotated[str, Field(max_length=15), AfterValidator(manter_so_numeros)]
 
+# Maior número que cabe na coluna id de servicos (SMALLINT); acima disso o banco dá erro
+ServicoId = Annotated[int, Field(le=32_767)]
+
 
 class ServicoSchema(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -36,7 +39,7 @@ class AgendamentoSchema(BaseModel):
     
     nome_cliente: str = Field(max_length = 100)
     telefone_cliente: Annotated[TelefoneSoNumeros, AfterValidator(exigir_ddd)]
-    servico_id: int
+    servico_id: ServicoId
     horario_agendamento: datetime
 
 
