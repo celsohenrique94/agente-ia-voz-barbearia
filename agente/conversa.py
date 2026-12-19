@@ -7,6 +7,7 @@ from google.genai._interactions_errors import APIError
 
 from agente.ferramentas import FERRAMENTAS
 from agente.gemini import enviar_ao_gemini
+from agente.limites import AVISO_PEDIDO_NAO_CONCLUIDO, MAXIMO_IDAS_POR_MENSAGEM, verificar_limites
 from agente.registro import salvar_conversa
 
 # A API pode ter gravado antes de a conexão cair, por isso o agente não pode afirmar que deu certo nem que falhou
@@ -67,6 +68,9 @@ def atender(mensagem_usuario: str, id_anterior: str | None, etapas: list):
     while resultados:
         acoes_concluidas += listar_acoes_concluidas(resultados)
 
+        if len(etapas) == MAXIMO_IDAS_POR_MENSAGEM:
+            return SimpleNamespace(id=id_anterior, output_text=" ".join(acoes_concluidas) or AVISO_PEDIDO_NAO_CONCLUIDO)
+
         try:
             resposta, resultados = realizar_etapa(resultados, resposta.id, etapas)
         except APIError:
@@ -79,6 +83,10 @@ def atender(mensagem_usuario: str, id_anterior: str | None, etapas: list):
 
 
 def conversar(mensagem_usuario: str, id_anterior: str | None):
+    aviso_de_limite = verificar_limites(id_anterior)
+    if aviso_de_limite is not None:
+        return aviso_de_limite
+
     etapas = []
     id_do_chat = id_anterior
 

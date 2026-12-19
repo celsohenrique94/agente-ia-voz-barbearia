@@ -1,9 +1,10 @@
+from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from threading import Thread
 
 import httpx2
 import pytest
-from auxiliares import DEZ_DA_MANHA, agendar
+from auxiliares import DEZ_DA_MANHA, FUSO_BRASILIA, agendar
 from google import genai
 from google.genai._gaos.types.interactions.interaction import Interaction
 from google.genai._interactions_errors import APIError, APITimeoutError
@@ -11,7 +12,15 @@ from sqlalchemy import select
 
 from agente import conversa
 from agente.gemini import OPCOES_HTTP
-from modelos import Conversacao, Mensagem
+from agente.limites import (
+    AVISO_CONVERSA_LONGA,
+    AVISO_LIMITE_DO_DIA,
+    AVISO_PEDIDO_NAO_CONCLUIDO,
+    MAXIMO_IDAS_POR_DIA,
+    MAXIMO_IDAS_POR_MENSAGEM,
+    MAXIMO_MENSAGENS_POR_CONVERSA,
+)
+from modelos import Conversacao, FuncaoMensagem, Mensagem
 
 
 USO = {"total_input_tokens": 1200, "total_output_tokens": 40}
@@ -245,6 +254,71 @@ def test_cliente_recebe_a_resposta_mesmo_se_a_gravacao_falhar(cliente, simular_g
     assert resposta.json() == {"conversa_id": "r1", "resposta": "Olá!"}
     assert "Não foi possível gravar a conversa" in caplog.text
     caplog.clear()
+
+
+def criar_conversa(sessao, funcao, quantidade, criado_em=None):
+    """Grava uma conversa com o id r1 e a quantidade de mensagens pedida."""
+    conversa_gravada = Conversacao(datetime.now(FUSO_BRASILIA), ultima_interacao_id="r1")
+    sessao.add(conversa_gravada)
+    sessao.flush()
+    mensagens = [Mensagem(conversa_gravada.id, funcao, []) for _ in range(quantidade)]
+    for mensagem in mensagens:
+        mensagem.criado_em = criado_em
+    sessao.add_all(mensagens)
+    sessao.commit()
+
+
+def test_limite_do_dia_responde_sem_chamar_o_gemini(cliente, sessao, simular_gemini):
+    gemini = simular_gemini()
+    criar_conversa(sessao, FuncaoMensagem.ASSISTENTE, MAXIMO_IDAS_POR_DIA, datetime.now(FUSO_BRASILIA))
+
+    resposta = enviar(cliente, "Oi", "r1")
+
+    assert resposta.json() == {"conversa_id": "r1", "resposta": AVISO_LIMITE_DO_DIA}
+    assert gemini.pedidos == []
+
+
+@pytest.mark.parametrize(("quantidade", "dias_atras"), [(MAXIMO_IDAS_POR_DIA - 1, 0), (MAXIMO_IDAS_POR_DIA, 1)], ids=["falta_uma", "foi_ontem"])
+def test_atende_enquanto_o_limite_do_dia_nao_chega(cliente, sessao, simular_gemini, quantidade, dias_atras):
+    simular_gemini(responder_texto("r2", "Olá!"))
+    meia_noite = datetime.now(FUSO_BRASILIA).replace(hour=0, minute=0, second=0, microsecond=0)
+    criado_em = meia_noite - timedelta(minutes=1) if dias_atras else datetime.now(FUSO_BRASILIA)
+    criar_conversa(sessao, FuncaoMensagem.ASSISTENTE, quantidade, criado_em)
+
+    assert enviar(cliente).json()["resposta"] == "Olá!"
+
+
+def test_conversa_longa_recomeca_do_zero(cliente, sessao, simular_gemini):
+    gemini = simular_gemini(responder_texto("r2", "Olá!"), responder_texto("r3", "Claro!"))
+    criar_conversa(sessao, FuncaoMensagem.USUARIO, MAXIMO_MENSAGENS_POR_CONVERSA - 1, datetime.now(FUSO_BRASILIA))
+
+    ultima_permitida = enviar(cliente, "Oi", "r1").json()
+    recusada = enviar(cliente, "Mais uma", ultima_permitida["conversa_id"]).json()
+    recomeco = enviar(cliente, "Quero um corte", recusada["conversa_id"]).json()
+
+    assert ultima_permitida["resposta"] == "Olá!"
+    assert recusada == {"conversa_id": None, "resposta": AVISO_CONVERSA_LONGA}
+    assert recomeco["resposta"] == "Claro!"
+    assert [pedido["previous_interaction_id"] for pedido in gemini.pedidos] == ["r1", None]
+
+
+def test_agente_que_nao_para_de_pedir_ferramentas_e_interrompido(cliente, simular_gemini, monkeypatch):
+    monkeypatch.setitem(conversa.FERRAMENTAS, "exibir_servicos_disponiveis", lambda: "corte")
+    gemini = simular_gemini(*[pedir_ferramenta(f"r{numero}", "exibir_servicos_disponiveis") for numero in range(20)])
+
+    resposta = enviar(cliente)
+
+    assert resposta.json() == {"conversa_id": None, "resposta": AVISO_PEDIDO_NAO_CONCLUIDO}
+    assert len(gemini.pedidos) == MAXIMO_IDAS_POR_MENSAGEM
+
+
+def test_agente_interrompido_ainda_entrega_o_codigo_do_agendamento(cliente, simular_gemini, monkeypatch):
+    monkeypatch.setitem(conversa.FERRAMENTAS, "exibir_servicos_disponiveis", lambda: "corte")
+    monkeypatch.setitem(conversa.FERRAMENTAS, "agendar_horario", lambda: '{"Mensagem": "Agendado.", "codigo_cancelamento": 459239}')
+    consultas = [pedir_ferramenta(f"r{numero}", "exibir_servicos_disponiveis") for numero in range(1, MAXIMO_IDAS_POR_MENSAGEM)]
+    simular_gemini(*consultas, pedir_ferramenta("r99", "agendar_horario"))
+
+    assert "459239" in enviar(cliente).json()["resposta"]
 
 
 @pytest.mark.parametrize("mensagem", ["", "a" * 501], ids=["vazia", "longa_demais"])
