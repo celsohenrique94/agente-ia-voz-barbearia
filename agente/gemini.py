@@ -9,10 +9,13 @@ from agente.ferramentas import DESCRICOES
 from utilitarios import FUSO_BRASILIA
 
 load_dotenv()
-cliente_gemini = genai.Client(
-    api_key=os.getenv("GEMINI_API_KEY"),
-    http_options={"timeout": 30_000, "retry_options": {"attempts": 1}},
-)
+
+# Repete uma vez só as falhas do próprio Gemini; repetir o 429 gastaria o limite de pedidos à toa
+OPCOES_HTTP = {
+    "timeout": 30_000,
+    "retry_options": {"attempts": 2, "http_status_codes": [500, 502, 503, 504]},
+}
+cliente_gemini = genai.Client(api_key=os.getenv("GEMINI_API_KEY"), http_options=OPCOES_HTTP)
 
 MODELO = "gemini-helium"
 INSTRUCOES = (Path(__file__).parent / "SYSTEMPROMPT.md").read_text(encoding="utf-8")

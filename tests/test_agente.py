@@ -1,11 +1,16 @@
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from threading import Thread
+
 import httpx2
 import pytest
 from auxiliares import DEZ_DA_MANHA, agendar
+from google import genai
 from google.genai._gaos.types.interactions.interaction import Interaction
-from google.genai._interactions_errors import APITimeoutError
+from google.genai._interactions_errors import APIError, APITimeoutError
 from sqlalchemy import select
 
 from agente import conversa
+from agente.gemini import OPCOES_HTTP
 from modelos import Conversacao, Mensagem
 
 
@@ -107,13 +112,40 @@ def test_agente_fica_sabendo_quando_a_api_nao_responde(cliente, simular_gemini, 
     assert "não respondeu" in gemini.pedidos[1]["input"][0]["result"]
 
 
-def test_falha_do_gemini_vira_aviso_de_indisponivel(cliente, simular_gemini):
+def test_falha_do_gemini_vira_aviso_de_indisponivel(cliente, simular_gemini, caplog):
     simular_gemini(APITimeoutError(request=None))
 
     resposta = enviar(cliente)
 
     assert resposta.status_code == 503
     assert "indisponível" in resposta.json()["detail"]
+    assert "O Gemini falhou: APITimeoutError" in caplog.text
+
+
+@pytest.mark.parametrize(("codigo_erro", "chamadas_esperadas"), [(503, 2), (429, 1)], ids=["gemini_fora_do_ar", "limite_de_pedidos"])
+def test_so_repete_a_chamada_quando_a_falha_e_do_gemini(codigo_erro, chamadas_esperadas):
+    chamadas = []
+
+    class GeminiComFalha(BaseHTTPRequestHandler):
+        def do_POST(self):
+            chamadas.append(self.path)
+            self.rfile.read(int(self.headers["Content-Length"]))
+            self.send_response(codigo_erro)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def log_message(self, *argumentos):
+            pass
+
+    with HTTPServer(("127.0.0.1", 0), GeminiComFalha) as servidor:
+        Thread(target=servidor.serve_forever, daemon=True).start()
+        endereco = f"http://127.0.0.1:{servidor.server_port}"
+        cliente_gemini = genai.Client(api_key="chave-de-teste", http_options=OPCOES_HTTP | {"base_url": endereco})
+        with pytest.raises(APIError):
+            cliente_gemini.interactions.create(model="gemini-helium", input="Oi")
+        servidor.shutdown()
+
+    assert len(chamadas) == chamadas_esperadas
 
 
 def test_cliente_recebe_o_codigo_mesmo_se_o_gemini_falhar_depois_de_agendar(cliente, servico_corte, simular_gemini, monkeypatch):
