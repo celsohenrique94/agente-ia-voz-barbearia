@@ -117,12 +117,3 @@ test.each([
 
   expect((await screen.findByRole("alert")).textContent).toContain("Não foi possível falar com a barbearia");
 });
-
-test("o botão Falar avisa que o atendimento ainda não está disponível", async () => {
-  await abrirPaginaComServicos();
-
-  await userEvent.click(screen.getByRole("button", { name: "Falar" }));
-
-  expect(screen.getByRole("alert").textContent).toBe("O atendimento ainda não está disponível.");
-  expect(fetchFalso).toHaveBeenCalledTimes(1);
-});

@@ -48,7 +48,7 @@ class GeminiFalso:
 
     def ouvir(self):
         audio = json.loads(self.conexao.recv(SEGUNDOS_DE_ESPERA))["realtime_input"]["audio"]
-        return base64.b64decode(audio["data"]), audio["mime_type"]
+        return base64.urlsafe_b64decode(audio["data"]), audio["mime_type"]
 
     def receber_resultados(self):
         respostas = json.loads(self.conexao.recv(SEGUNDOS_DE_ESPERA))["tool_response"]["functionResponses"]

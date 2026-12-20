@@ -1,14 +1,27 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ATENDIMENTO_INDISPONIVEL, enviarMensagem } from "@/lib/api";
+import { enviarMensagem } from "@/lib/api";
+import { ligar, type TextoDaLigacao } from "@/lib/ligacao";
 
-type Fala = { autor: "cliente" | "agente"; texto: string };
+type Fala = { autor: "cliente" | "agente"; texto: string; completa?: boolean };
 
 const classeBalao = {
   cliente: "self-end text-letra bg-azulejo",
   agente: "self-start bg-azulejo-branco",
 };
+
+// Na ligação, o texto chega em pedaços: os do mesmo autor continuam no mesmo balão
+function juntarTexto(falas: Fala[], { tipo, texto }: TextoDaLigacao): Fala[] {
+  // A confirmação com o código vem inteira e fica em um balão só dela
+  if (tipo === "acao") return [...falas, { autor: "agente", texto, completa: true }];
+
+  const ultima = falas.at(-1);
+  if (ultima?.autor === tipo && !ultima.completa) {
+    return [...falas.slice(0, -1), { ...ultima, texto: ultima.texto + texto }];
+  }
+  return [...falas, { autor: tipo, texto: texto.trimStart() }];
+}
 
 export function Chat() {
   const [falas, definirFalas] = useState<Fala[]>([]);
@@ -16,16 +29,37 @@ export function Chat() {
   const [conversaId, definirConversaId] = useState<string | null>(null);
   const [aguardando, definirAguardando] = useState(false);
   const [aviso, definirAviso] = useState<string | null>(null);
+  const [ligacao, definirLigacao] = useState<"desligada" | "ligando" | "aberta">("desligada");
+  const desligar = useRef<(() => void) | null>(null);
   const historico = useRef<HTMLDivElement>(null);
+  const emLigacao = ligacao !== "desligada";
 
   useEffect(() => {
     if (historico.current) historico.current.scrollTop = historico.current.scrollHeight;
-  }, [falas, aguardando, aviso]);
+  }, [falas, aguardando, aviso, ligacao]);
+
+  // Sair da página com a ligação aberta deixaria o microfone ligado
+  useEffect(() => () => desligar.current?.(), []);
+
+  function falar() {
+    definirAviso(null);
+    definirLigacao("ligando");
+    // O que já está no chat não continua na fala da ligação
+    definirFalas((anteriores) => anteriores.map((fala) => ({ ...fala, completa: true })));
+    desligar.current = ligar({
+      aoAbrir: () => definirLigacao("aberta"),
+      aoReceberTexto: (recebido) => definirFalas((anteriores) => juntarTexto(anteriores, recebido)),
+      aoEncerrar: (avisoDaLigacao) => {
+        definirLigacao("desligada");
+        definirAviso(avisoDaLigacao);
+      },
+    });
+  }
 
   async function enviar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault();
     const mensagem = texto.trim();
-    if (!mensagem || aguardando) return;
+    if (!mensagem || aguardando || emLigacao) return;
 
     definirFalas((anteriores) => [...anteriores, { autor: "cliente", texto: mensagem }]);
     definirTexto("");
@@ -71,6 +105,9 @@ export function Chat() {
           </p>
         ))}
         {aguardando && <p className="text-sm text-grafite-suave motion-safe:animate-pulse">Digitando…</p>}
+        {emLigacao && (
+          <p className="text-sm text-grafite-suave">{ligacao === "ligando" ? "Ligando…" : "Pode falar, estou ouvindo."}</p>
+        )}
         {aviso && (
           <p role="alert" className="py-1 text-sm text-center text-erro">
             {aviso}
@@ -86,12 +123,13 @@ export function Chat() {
             onChange={(evento) => definirTexto(evento.target.value)}
             placeholder="Corte amanhã, 15h"
             autoComplete="off"
-            className="flex-1 min-w-0 h-full text-ellipsis placeholder:text-grafite-suave focus:outline-none"
+            disabled={emLigacao}
+            className="flex-1 min-w-0 h-full text-ellipsis placeholder:text-grafite-suave focus:outline-none disabled:cursor-not-allowed"
           />
           <button
             type="submit"
             aria-label="Enviar"
-            disabled={!texto.trim() || aguardando}
+            disabled={!texto.trim() || aguardando || emLigacao}
             className="grid place-items-center size-10 text-letra bg-feltro rounded-full cursor-pointer transition-colors hover:bg-azulejo-escuro focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-azulejo disabled:text-grafite-suave disabled:bg-rejunte disabled:cursor-not-allowed"
           >
             <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="size-5">
@@ -99,18 +137,31 @@ export function Chat() {
             </svg>
           </button>
         </div>
-        {/* A voz depende do agente: por enquanto o botão só avisa, sem pedir acesso ao microfone */}
-        <button
-          type="button"
-          onClick={() => definirAviso(ATENDIMENTO_INDISPONIVEL)}
-          className="flex items-center gap-2 h-12 px-4 font-medium text-letra bg-azulejo rounded-full cursor-pointer transition-colors hover:bg-azulejo-escuro focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-azulejo"
-        >
-          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="size-5">
-            <rect x="9" y="3" width="6" height="11" rx="3" />
-            <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
-          </svg>
-          Falar
-        </button>
+        {emLigacao ? (
+          <button
+            type="button"
+            onClick={() => desligar.current?.()}
+            className="flex items-center gap-2 h-12 px-4 font-medium text-letra bg-feltro rounded-full cursor-pointer transition-colors hover:bg-azulejo-escuro focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-azulejo"
+          >
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor" className="size-5">
+              <rect x="6" y="6" width="12" height="12" rx="2" />
+            </svg>
+            Desligar
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={falar}
+            disabled={aguardando}
+            className="flex items-center gap-2 h-12 px-4 font-medium text-letra bg-azulejo rounded-full cursor-pointer transition-colors hover:bg-azulejo-escuro focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-azulejo disabled:text-grafite-suave disabled:bg-rejunte disabled:cursor-not-allowed"
+          >
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="size-5">
+              <rect x="9" y="3" width="6" height="11" rx="3" />
+              <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+            </svg>
+            Falar
+          </button>
+        )}
       </form>
     </section>
   );

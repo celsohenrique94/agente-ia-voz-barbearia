@@ -18,7 +18,7 @@ Ficam em `app/design-tokens.css` e viram classes do Tailwind (`bg-azulejo`, `tex
 | `azulejo-escuro` | #2f5449 | Botões ao passar o mouse. |
 | `azulejo-branco` | #f6f7f4 | Parede de baixo, balões do agente e fundo do campo de texto. |
 | `rejunte` | #dde3df | Linhas da parede branca, divisões do chat e botão desativado. |
-| `feltro` | #2a2a28 | Fundo do quadro, texto principal e botão Enviar. |
+| `feltro` | #2a2a28 | Fundo do quadro, texto principal e botões Enviar e Desligar. |
 | `letra` | #f4f4f0 | Texto sobre azulejo e feltro. |
 | `carvalho` | #a7865a | Moldura do quadro e divisa entre as paredes. Só isso. |
 | `grafite-suave` | #5b5f5c | Textos de apoio e texto de exemplo do campo. |
@@ -66,7 +66,7 @@ Utilitários em `app/globals.css`:
 - Painel branco, cantos `rounded-2xl`, sombra suave. A conversa rola dentro dele.
 - Cliente à direita em `azulejo`; agente à esquerda em `azulejo-branco`.
 - Campo e botões com 40px a 48px de altura, totalmente arredondados.
-- Botão Falar sempre visível e com texto, porque a voz é a forma principal de uso.
+- Botão Falar sempre visível e com texto, porque a voz é a forma principal de uso. Durante a ligação ele vira Desligar, em `feltro`, e o campo de texto fica desativado.
 - Avisos de falha centralizados na conversa, em `erro`.
 
 ## Não faça

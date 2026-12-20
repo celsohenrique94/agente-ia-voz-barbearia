@@ -9,7 +9,7 @@ export type RespostaDoAgente =
   | { falhou: false; conversa_id: string; resposta: string }
   | { falhou: true; aviso: string };
 
-export const ATENDIMENTO_INDISPONIVEL = "O atendimento ainda não está disponível.";
+export const FALHA_DE_CONEXAO = "Não foi possível falar com a barbearia. Tente de novo em instantes.";
 
 export async function buscarServicos(): Promise<Servico[]> {
   const resposta = await fetch("/api/tarefas/servicos");
@@ -32,6 +32,6 @@ export async function enviarMensagem(mensagem: string, conversaId: string | null
     const dados: { conversa_id: string; resposta: string } = await resposta.json();
     return { falhou: false, ...dados };
   } catch {
-    return { falhou: true, aviso: "Não foi possível falar com a barbearia. Tente de novo em instantes." };
+    return { falhou: true, aviso: FALHA_DE_CONEXAO };
   }
 }
